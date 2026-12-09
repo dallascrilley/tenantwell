@@ -9,8 +9,11 @@ Most multi-tenant codebases enforce tenancy with a `WHERE tenant_id = $1` in
 every query. That works until the one query that forgets it. Tenantwell moves
 the boundary into the database: policies decide what a connection can see, the
 application role has no way to turn them off, and a test suite demonstrates
-that cross-tenant reads and writes are denied, including when the attacker
-gets to write the SQL.
+that cross-tenant reads and writes are denied on the application path. It also
+shows that raw SQL running as the application role cannot disable the
+policies, escalate to a role that bypasses them, or read any row without
+naming a tenant. That role can rebind the tenant id, which is why the id must
+come from a verified session; see [Limits](#limits).
 
 This is an architectural extract. The pattern is taken from a production system
 I built; **the schema, the domain, and every row of data in this repository are
@@ -222,8 +225,9 @@ baked into `migrations/`, so copying those SQL files alone does not install a
 known credential. The defaults here are throwaway values for a disposable local
 container.
 
-Each test file provisions and drops its own database, so the suite leaves
-nothing behind. Files run one at a time because migration `0001` does cluster-scoped
+Each test file provisions and drops its own database. The cluster-wide
+`tenantwell_app` role that migration `0001` creates stays in place. Files run
+one at a time because migration `0001` does cluster-scoped
 role DDL, and Postgres advisory locks are database-scoped, so two databases
 migrating simultaneously can collide on the shared role catalog.
 
